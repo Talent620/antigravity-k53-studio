@@ -18,6 +18,7 @@
       </div>
       <div class="topbar-actions">
         <span id="live-pill" class="pill pill-dim">Łączenie…</span>
+        <a id="top-touchpad-link" href="/touchpad" class="btn btn-secondary" style="text-decoration:none;">📱 Touchpad</a>
         <button id="btn-seed-demo" class="btn btn-secondary" title="Dodaj przykładowe sesje i diffy">+ Dane demo</button>
         <button id="btn-clear-demo" class="btn btn-ghost" title="Usuń dane demo">Wyczyść demo</button>
         <button id="btn-refresh" class="btn btn-primary">Odśwież</button>
@@ -30,6 +31,7 @@
       <button class="tab" data-tab="history">Historia zmian <span id="badge-history" class="tab-badge">0</span></button>
       <button class="tab" data-tab="guardian">Strażnik &amp; Limity</button>
       <button class="tab" data-tab="integrations">GitHub &amp; Google Drive</button>
+      <button class="tab" data-tab="phone">📱 Myszka z telefonu</button>
     </nav>
 
     <main class="content">
@@ -192,6 +194,43 @@
             <div class="form-actions" style="margin-top:14px;">
               <button id="btn-gdrive-backup" class="btn btn-primary">☁ Wyślij kopię sesji i historii na Dysk Google</button>
             </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 6: MYSZKA Z TELEFONU -->
+      <section id="tab-phone" class="tab-panel">
+        <div class="split-grid">
+          <div class="card">
+            <div class="card-head">
+              <h2>Połączenie telefonu (Touchpad + Klawiatura)</h2>
+              <span id="phone-backend-badge" class="pill">--</span>
+            </div>
+            <div id="phone-info-box" class="kv-list"></div>
+            <div class="form-actions" style="margin-top:14px;">
+              <a id="btn-open-touchpad" href="/touchpad" class="btn btn-primary" style="text-decoration:none;">📱 Otwórz Touchpad tutaj</a>
+              <button id="btn-copy-phone-url" type="button" class="btn btn-secondary">Kopiuj link dla telefonu</button>
+            </div>
+            <div style="margin-top:16px;">
+              <strong class="muted">Gesty na ekranie telefonu:</strong>
+              <ul class="bullet-list" style="margin-top:8px;">
+                <li><strong>1 palec (ruch / stuknięcie):</strong> przesuwa kursor / lewy klik (LPM)</li>
+                <li><strong>2 palce (stuknięcie / przesuwanie):</strong> prawy klik (PPM) / przewijanie góra-dół</li>
+                <li><strong>3 palce (stuknięcie):</strong> środkowy klik</li>
+                <li><strong>Przycisk „🔒 Przeciągnij”:</strong> przytrzymuje lewy przycisk myszy do przesuwania okien</li>
+                <li><strong>Pole tekstowe + mikrofon Gboard:</strong> wpisywanie i dyktowanie głosem po polsku (ąęłóśźż)</li>
+              </ul>
+            </div>
+          </div>
+
+          <div class="card" style="display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;">
+            <div class="card-head" style="width:100%;">
+              <h2>Zeskanuj aparatem telefonu</h2>
+            </div>
+            <div id="phone-qr-box" style="background:#fff;padding:12px;border-radius:12px;min-width:200px;min-height:200px;display:grid;place-items:center;">
+              <span style="color:#333;">Ładowanie QR…</span>
+            </div>
+            <p class="muted" style="margin-top:10px;">Telefon i ASUS K53TK muszą być w tej samej sieci Wi-Fi. Jeśli używasz localhost, uruchom: <code>agy-k53 phone</code>.</p>
           </div>
         </div>
       </section>

@@ -1,9 +1,18 @@
-import { existsSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { getPaths } from "../lib/paths.mjs";
 import { applyProfile, loadConfig, PROFILES, saveConfig } from "../lib/config.mjs";
 import { getSystemSnapshot } from "../lib/sysinfo.mjs";
+import { ensureDir } from "../lib/storage.mjs";
 import { runExec, spawnInteractive } from "../lib/exec.mjs";
+import {
+  buildPhoneUrls,
+  generateQrText,
+  getLanIpAddresses,
+  getOrCreatePhoneToken,
+  getPhoneTokenPath,
+} from "../lib/network.mjs";
+import { detectInputBackend, resolveX11Env } from "../core/remote-input.mjs";
 import {
   buildAgyEnv,
   buildLaunchArgs,
@@ -75,6 +84,14 @@ ${A.bold}Integracje (GitHub, Google Drive, MCP):${A.reset}
   agy-k53 gdrive <status|setup|backup|ls|mcp>
   agy-k53 mcp setup              Rejestruje leniwie (lazy) serwery MCP GitHub i Google Drive
 
+${A.bold}Myszka i Klawiatura Telefonem (Touchpad LAN):${A.reset}
+  agy-k53 phone [start] [--port 4780]
+                                 Uruchamia serwer Touchpada w sieci Wi-Fi + kod QR
+  agy-k53 phone qr               Wyświetla aktualny link i kod QR (gdy działa w tle)
+  agy-k53 phone status           Stan sterownika (xdotool/ydotool), IP LAN i autostartu
+  agy-k53 phone rotate-token     Generuje nowy token dostępu dla telefonu
+  agy-k53 phone install-service  Instaluje autostart systemd (działa od razu po włączeniu PC)
+
 ${A.bold}Diagnostyka i Konserwacja:${A.reset}
   agy-k53 doctor                 Pełny audyt sprzętu (CPU/QEMU/RAM/zram/HDD), agy, hooków i integracji
   agy-k53 repair                 Odbudowuje wrapper QEMU ~/.local/bin/agy i łata systemd
@@ -91,6 +108,22 @@ function getFlag(args, name, fallback = null) {
   return fallback;
 }
 
+function getMissionControlServicePath() {
+  const { home } = getPaths();
+  return join(home, ".config", "systemd", "user", "k53-mission-control.service");
+}
+
+function getMissionControlServiceStatus() {
+  const unitPath = getMissionControlServicePath();
+  const unitExists = existsSync(unitPath);
+  let active = false;
+  if (unitExists) {
+    const res = runExec("systemctl", ["--user", "is-active", "k53-mission-control.service"], { timeout: 2000 });
+    active = res.ok && res.stdout.trim() === "active";
+  }
+  return { unitPath, unitExists, active };
+}
+
 async function cmdDoctor() {
   const paths = getPaths();
   const config = loadConfig();
@@ -100,6 +133,9 @@ async function cmdDoctor() {
   const gh = getGithubStatus(process.cwd());
   const gd = getGdriveStatus(config);
   const guard = checkConcurrencyGuard(config);
+  const inputSt = detectInputBackend();
+  const ips = getLanIpAddresses();
+  const svc = getMissionControlServiceStatus();
 
   const ok = (v, msg) => `${v ? `${A.green}✔` : `${A.yellow}⚠`}${A.reset} ${msg}`;
   const fail = (msg) => `${A.red}✖${A.reset} ${msg}`;
@@ -143,6 +179,12 @@ async function cmdDoctor() {
   console.log("  " + ok(gh.ghInstalled && gh.authenticated, gh.authenticated ? `GitHub zalogowany (${gh.account || "OK"})` : gh.ghInstalled ? "gh zainstalowany, brak logowania (gh auth login)" : "Brak gh CLI (sudo apt-get install -y gh)"));
   console.log("  " + ok(gd.ready, gd.ready ? `Google Drive gotowy (remote "${gd.remoteName}:")` : gd.rcloneInstalled ? `rclone OK, brak remote "${gd.remoteName}:" (uruchom: agy-k53 gdrive setup)` : "Brak rclone (sudo apt-get install -y rclone)"));
   console.log("  " + ok(gd.mcpConfigured, gd.mcpConfigured ? "Serwer MCP k53-gdrive skonfigurowany (lazy)" : "Brak MCP k53-gdrive (uruchom: agy-k53 mcp setup)"));
+
+  console.log(`\n${A.bold}5. Myszka z telefonu (Touchpad LAN):${A.reset}`);
+  console.log("  " + ok(inputSt.ready, inputSt.ready ? `Sterownik myszy/klawiatury: ${inputSt.backend} (sesja: ${inputSt.sessionType}, DISPLAY=${inputSt.display || "-"})` : inputSt.installHint));
+  console.log("  " + ok(inputSt.tools.xclip || inputSt.tools.wlCopy, inputSt.tools.xclip ? "Polskie znaki (xclip) gotowe" : "Brak xclip (zalecane dla polskich znaków: sudo apt-get install -y xclip)"));
+  console.log("  " + ok(ips.length > 0, ips.length > 0 ? `Adres LAN laptopa: ${ips.map((i) => `${i.address} (${i.iface})`).join(", ")}` : "Brak aktywnego interfejsu LAN/Wi-Fi"));
+  console.log("  " + ok(svc.active, svc.active ? "Autostart systemd (k53-mission-control.service) AKTYWNY" : svc.unitExists ? "Usługa systemd istnieje, ale nie jest uruchomiona" : "Autostart jeszcze nie skonfigurowany (uruchom: agy-k53 phone install-service)"));
 
   return 0;
 }
@@ -494,6 +536,119 @@ function cmdRepairOrUpdate(isUpdate) {
   return 0;
 }
 
+async function cmdPhone(args) {
+  const sub = args[0] && !args[0].startsWith("-") ? args[0] : "start";
+  const rest = args[0] && !args[0].startsWith("-") ? args.slice(1) : args;
+  const cfg = loadConfig();
+  const paths = getPaths();
+  const port = Number(getFlag(rest, "--port", cfg.ui.port || 4780));
+
+  if (sub === "status") {
+    const tokExists = existsSync(getPhoneTokenPath());
+    const token = tokExists ? getOrCreatePhoneToken() : "";
+    const urls = buildPhoneUrls({ port, token });
+    const input = detectInputBackend();
+    const svc = getMissionControlServiceStatus();
+    console.log(
+      JSON.stringify(
+        {
+          input,
+          urls: {
+            primaryIp: urls.primaryIp,
+            ips: urls.ips,
+            touchpadUrl: token ? urls.touchpadUrl : null,
+          },
+          tokenConfigured: tokExists,
+          service: svc,
+        },
+        null,
+        2
+      )
+    );
+    return 0;
+  }
+
+  if (sub === "qr") {
+    const token = getOrCreatePhoneToken();
+    const urls = buildPhoneUrls({ port, token });
+    console.log(`${A.bold}${A.cyan}📱 Touchpad z telefonu:${A.reset} ${urls.touchpadUrl}`);
+    console.log(`⚡ Panel Mission Control: ${urls.dashboardUrl}`);
+    const qr = generateQrText(urls.touchpadUrl);
+    if (qr.ok) {
+      console.log(`\n${qr.output}`);
+    } else {
+      console.log(`\n⚠ ${qr.error}`);
+    }
+    return 0;
+  }
+
+  if (sub === "rotate-token") {
+    const newToken = getOrCreatePhoneToken({ rotate: true });
+    const urls = buildPhoneUrls({ port, token: newToken });
+    console.log(`✔ Wygenerowano nowy token dla telefonu.`);
+    console.log(`  Nowy link Touchpada: ${urls.touchpadUrl}`);
+    console.log(`  Jeśli usługa działa w tle, zrestartuj ją: systemctl --user restart k53-mission-control.service`);
+    return 0;
+  }
+
+  if (sub === "install-service") {
+    const unitPath = getMissionControlServicePath();
+    ensureDir(dirname(unitPath));
+    getOrCreatePhoneToken();
+    const x11 = resolveX11Env();
+    const envLines = [
+      `Environment="PATH=${paths.binDir}:/usr/local/bin:/usr/bin:/bin"`,
+      `Environment="K53_HOME=${paths.k53Home}"`,
+      `Environment="GEMINI_HOME=${paths.geminiHome}"`,
+    ];
+    if (x11.DISPLAY) envLines.push(`Environment="DISPLAY=${x11.DISPLAY}"`);
+    if (x11.XAUTHORITY) envLines.push(`Environment="XAUTHORITY=${x11.XAUTHORITY}"`);
+
+    const unitContent = `[Unit]
+Description=Antigravity K53 Mission Control + Touchpad Telefonem
+After=network-online.target graphical-session.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=${paths.repoRoot}
+${envLines.join("\n")}
+ExecStart=${process.execPath} ${join(paths.repoRoot, "bin", "agy-k53")} ui --host 0.0.0.0 --port ${port}
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=default.target
+`;
+    writeFileSync(unitPath, unitContent, "utf8");
+    console.log(`✔ Zapisano usługę autostartu: ${unitPath}`);
+
+    const reload = runExec("systemctl", ["--user", "daemon-reload"], { timeout: 4000 });
+    if (reload.ok) {
+      const enable = runExec("systemctl", ["--user", "enable", "--now", "k53-mission-control.service"], {
+        timeout: 6000,
+      });
+      if (enable.ok) {
+        console.log(`✔ Autostart włączony i usługa k53-mission-control uruchomiona!`);
+      } else {
+        console.log(`⚠ Usługa zapisana, ale systemctl --user enable zwrócił ostrzeżenie: ${enable.stderr}`);
+      }
+    } else {
+      console.log(`ℹ Brak aktywnego systemd --user w tej sesji. Na laptopie z pulpitem uruchom: systemctl --user enable --now k53-mission-control.service`);
+    }
+    return 0;
+  }
+
+  if (sub === "start") {
+    const token = getOrCreatePhoneToken();
+    await startWebServer({ port, host: "0.0.0.0", token, keepAlive: true });
+    return 0;
+  }
+
+  console.error(`Nieznana akcja phone: ${sub}. Użyj: agy-k53 phone <start|qr|status|rotate-token|install-service>`);
+  return 1;
+}
+
 export async function runCli(argv = process.argv.slice(2)) {
   try {
     if (argv.length === 0) {
@@ -529,6 +684,8 @@ export async function runCli(argv = process.argv.slice(2)) {
         await startWebServer({ port, host, token, keepAlive: true });
         return 0;
       }
+      case "phone":
+        return await cmdPhone(rest);
       case "resume":
         return await cmdResume(rest);
       case "remote":

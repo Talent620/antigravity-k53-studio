@@ -407,6 +407,63 @@
     form.hardStopOnCap.checked = Boolean(cfg.budget?.hardStopOnCap);
   }
 
+  async function loadPhoneInfo() {
+    try {
+      const info = await api("/api/phone/info");
+      const tok = getToken();
+      const topLink = document.getElementById("top-touchpad-link");
+      const openBtn = document.getElementById("btn-open-touchpad");
+      const localHref = tok ? `/touchpad?token=${encodeURIComponent(tok)}` : "/touchpad";
+      if (topLink) topLink.href = localHref;
+      if (openBtn) openBtn.href = localHref;
+
+      const badge = document.getElementById("phone-backend-badge");
+      const st = info.inputStatus || {};
+      if (badge) {
+        badge.textContent = st.ready ? `${st.backend} (${st.display || st.sessionType})` : "Brak xdotool!";
+        badge.className = `pill ${st.ready ? "pill-green" : "pill-red"}`;
+      }
+
+      const box = document.getElementById("phone-info-box");
+      if (box) {
+        box.innerHTML = `
+          <div class="kv-row"><span>Link w sieci Wi-Fi (LAN)</span><code>${esc(info.touchpadUrl)}</code></div>
+          <div class="kv-row"><span>Główne IP laptopa</span><strong>${esc(info.primaryIp)}</strong></div>
+          <div class="kv-row"><span>Sterownik myszy / klawiatury</span><strong>${esc(st.backend)} (xclip: ${st.tools?.xclip ? "TAK" : "NIE"})</strong></div>
+          <div class="kv-row"><span>Autoryzacja tokenem</span><strong>${info.authRequired ? "Włączona ✔" : "Tylko localhost"}</strong></div>
+        `;
+      }
+
+      const copyBtn = document.getElementById("btn-copy-phone-url");
+      if (copyBtn) {
+        copyBtn.onclick = async () => {
+          await navigator.clipboard?.writeText(info.touchpadUrl).catch(() => {});
+          showToast("Skopiowano link Touchpada dla telefonu!");
+        };
+      }
+
+      const qrBox = document.getElementById("phone-qr-box");
+      if (qrBox) {
+        const headers = {};
+        if (tok) headers.Authorization = `Bearer ${tok}`;
+        const qrRes = await fetch("/api/phone/qr.svg", { headers });
+        if (qrRes.ok) {
+          const svg = await qrRes.text();
+          qrBox.innerHTML = svg;
+          const svgEl = qrBox.querySelector("svg");
+          if (svgEl) {
+            svgEl.style.width = "190px";
+            svgEl.style.height = "190px";
+          }
+        } else {
+          qrBox.innerHTML = `<span style="color:#444;font-size:12px;">Brak narzędzia <code>qrencode</code> — użyj linku obok.</span>`;
+        }
+      }
+    } catch (err) {
+      showToast(`Błąd info telefonu: ${err.message}`);
+    }
+  }
+
   function switchTab(name) {
     document.querySelectorAll(".tab").forEach((t) => t.classList.toggle("active", t.dataset.tab === name));
     document.querySelectorAll(".tab-panel").forEach((p) => p.classList.toggle("active", p.id === `tab-${name}`));
@@ -415,6 +472,8 @@
       if (state.selectedSessionId) loadSessionDetail(state.selectedSessionId);
     } else if (name === "history") {
       loadHistory();
+    } else if (name === "phone") {
+      loadPhoneInfo();
     }
   }
 
@@ -436,6 +495,7 @@
   document.getElementById("btn-refresh").addEventListener("click", () => {
     refreshOverview();
     loadHistory();
+    loadPhoneInfo();
   });
 
   document.getElementById("btn-seed-demo").addEventListener("click", async () => {

@@ -14,6 +14,14 @@ import { getChangeHistory, getSnapshotDiff, rollbackSnapshot } from "../core/his
 import { inspectHooksStatus, installHooksAndStatusline } from "../hooks/install-hooks.mjs";
 import { getGithubStatus } from "../integrations/github.mjs";
 import { backupToGdrive, getGdriveStatus } from "../integrations/gdrive.mjs";
+import {
+  buildPhoneUrls,
+  generateQrSvg,
+  generateQrText,
+  getOrCreatePhoneToken,
+} from "../lib/network.mjs";
+import { createInputController } from "../core/remote-input.mjs";
+import { attachWebSocketServer } from "./ws.mjs";
 
 const WEB_DIR = fileURLToPath(new URL(".", import.meta.url));
 const PUBLIC_DIR = join(WEB_DIR, "public");
@@ -109,9 +117,24 @@ export async function buildOverviewSnapshot() {
   };
 }
 
-export async function createWebServer({ port = 4780, host = "127.0.0.1", token = "" } = {}) {
+export async function createWebServer({
+  port = 4780,
+  host = "127.0.0.1",
+  token = "",
+  inputController = null,
+} = {}) {
   const requireAuth = !isLoopbackHost(host) || Boolean(token);
-  const effectiveToken = requireAuth ? token || randomBytes(24).toString("hex") : "";
+  const effectiveToken = requireAuth ? token || getOrCreatePhoneToken() : "";
+  const inputCtrl = inputController || createInputController();
+  const ownsInputCtrl = !inputController;
+
+  const isAuthorized = (req, url) => {
+    if (!requireAuth) return true;
+    const authHeader = String(req.headers.authorization || "");
+    const bearer = authHeader.startsWith("Bearer ") ? authHeader.slice(7).trim() : "";
+    const queryToken = url.searchParams.get("token") || "";
+    return safeTokenEqual(bearer || queryToken, effectiveToken);
+  };
 
   const sseClients = new Set();
   let sseTimer = null;
@@ -157,18 +180,28 @@ export async function createWebServer({ port = 4780, host = "127.0.0.1", token =
       res.writeHead(200, { "Content-Type": "application/javascript; charset=utf-8", "Cache-Control": "no-store" });
       return res.end(js);
     }
+    if (method === "GET" && (pathname === "/touchpad" || pathname === "/touchpad.html")) {
+      const html = readFileSync(join(PUBLIC_DIR, "touchpad.html"), "utf8");
+      res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" });
+      return res.end(html);
+    }
+    if (method === "GET" && pathname === "/touchpad.css") {
+      const css = readFileSync(join(PUBLIC_DIR, "touchpad.css"), "utf8");
+      res.writeHead(200, { "Content-Type": "text/css; charset=utf-8", "Cache-Control": "no-store" });
+      return res.end(css);
+    }
+    if (method === "GET" && pathname === "/touchpad.js") {
+      const js = readFileSync(join(PUBLIC_DIR, "touchpad.js"), "utf8");
+      res.writeHead(200, { "Content-Type": "application/javascript; charset=utf-8", "Cache-Control": "no-store" });
+      return res.end(js);
+    }
 
     // Autoryzacja dla /api/* gdy serwer nasluchuje poza loopback lub podano token
-    if (pathname.startsWith("/api/") && requireAuth) {
-      const authHeader = String(req.headers.authorization || "");
-      const bearer = authHeader.startsWith("Bearer ") ? authHeader.slice(7).trim() : "";
-      const queryToken = url.searchParams.get("token") || "";
-      if (!safeTokenEqual(bearer || queryToken, effectiveToken)) {
-        return sendJson(res, 401, {
-          ok: false,
-          error: "Wymagany poprawny token dostępu (Authorization: Bearer <token> lub ?token=...).",
-        });
-      }
+    if (pathname.startsWith("/api/") && !isAuthorized(req, url)) {
+      return sendJson(res, 401, {
+        ok: false,
+        error: "Wymagany poprawny token dostępu (Authorization: Bearer <token> lub ?token=...).",
+      });
     }
 
     try {
@@ -301,10 +334,75 @@ export async function createWebServer({ port = 4780, host = "127.0.0.1", token =
         return sendJson(res, 200, out);
       }
 
+      if (method === "GET" && pathname === "/api/remote-input/status") {
+        return sendJson(res, 200, { ok: true, ...inputCtrl.getStatus() });
+      }
+
+      if (method === "POST" && pathname === "/api/remote-input") {
+        const body = await readBodyJson(req);
+        const events = Array.isArray(body?.events) ? body.events.slice(0, 40) : [body];
+        const results = [];
+        for (const evt of events) {
+          results.push(await inputCtrl.dispatch(evt));
+        }
+        const allOk = results.every((r) => r.ok);
+        return sendJson(res, allOk ? 200 : 400, {
+          ok: allOk,
+          count: results.length,
+          results,
+          error: allOk ? undefined : results.find((r) => !r.ok)?.error,
+        });
+      }
+
+      if (method === "GET" && pathname === "/api/phone/info") {
+        const addrObj = server.address();
+        const boundPort = typeof addrObj === "object" && addrObj ? addrObj.port : port;
+        const urls = buildPhoneUrls({ port: boundPort, token: effectiveToken });
+        return sendJson(res, 200, {
+          ok: true,
+          authRequired: requireAuth,
+          ...urls,
+          inputStatus: inputCtrl.getStatus(),
+        });
+      }
+
+      if (method === "GET" && pathname === "/api/phone/qr.svg") {
+        const addrObj = server.address();
+        const boundPort = typeof addrObj === "object" && addrObj ? addrObj.port : port;
+        const urls = buildPhoneUrls({ port: boundPort, token: effectiveToken });
+        const qr = generateQrSvg(urls.touchpadUrl);
+        if (!qr.ok) {
+          return sendJson(res, 503, { ok: false, error: qr.error, url: urls.touchpadUrl });
+        }
+        res.writeHead(200, { "Content-Type": "image/svg+xml; charset=utf-8", "Cache-Control": "no-store" });
+        return res.end(qr.output);
+      }
+
       return sendJson(res, 404, { ok: false, error: `Nieznany endpoint: ${method} ${pathname}` });
     } catch (err) {
       return sendJson(res, 400, { ok: false, error: err?.message || String(err) });
     }
+  });
+
+  const wsHub = attachWebSocketServer(server, {
+    path: "/ws/input",
+    verifyAuth: isAuthorized,
+    onMessage: async (text, client) => {
+      try {
+        const msg = JSON.parse(text);
+        const list = Array.isArray(msg?.events) ? msg.events.slice(0, 40) : [msg];
+        for (const evt of list) {
+          const res = await inputCtrl.dispatch(evt);
+          if (res.pong) {
+            client.sendJson({ ok: true, pong: true });
+          } else if (!res.ok) {
+            client.sendJson({ ok: false, error: res.error });
+          }
+        }
+      } catch {
+        client.sendJson({ ok: false, error: "Nieprawidłowy JSON w komunikacie WebSocket." });
+      }
+    },
   });
 
   await new Promise((resolve, reject) => {
@@ -329,6 +427,8 @@ export async function createWebServer({ port = 4780, host = "127.0.0.1", token =
         }
       }
       sseClients.clear();
+      wsHub.closeAll();
+      if (ownsInputCtrl) inputCtrl.close();
       server.close(() => resolve());
     });
 
@@ -344,13 +444,20 @@ export async function createWebServer({ port = 4780, host = "127.0.0.1", token =
 
 export async function startWebServer({ port = 4780, host = "127.0.0.1", token = "", keepAlive = true } = {}) {
   const srv = await createWebServer({ port, host, token });
-  const baseUrl = `http://${host === "0.0.0.0" ? "<IP-LAPTOPA>" : host}:${srv.port}`;
+  const urls = buildPhoneUrls({ port: srv.port, token: srv.token });
+  const isLan = !isLoopbackHost(host);
 
-  console.log(`\n🚀 Antigravity K53 Mission Control uruchomione!`);
-  console.log(`   Adres lokalny: ${baseUrl}`);
-  if (srv.requireAuth) {
-    console.log(`   🔐 Token bezpieczeństwa (wymagany poza localhostem): ${srv.token}`);
-    console.log(`   Link bezpośredni: ${baseUrl}/?token=${srv.token}`);
+  console.log(`\n🚀 Antigravity K53 Mission Control + Myszka Telefonem uruchomione!`);
+  console.log(`   Pulpit lokalny:       ${urls.localDashboardUrl}`);
+  if (isLan) {
+    console.log(`   Pulpit w sieci Wi-Fi: ${urls.dashboardUrl}`);
+    console.log(`   📱 Touchpad telefon:  ${urls.touchpadUrl}`);
+    const qr = generateQrText(urls.touchpadUrl);
+    if (qr.ok) {
+      console.log(`\nZeskanuj telefonem (w tej samej sieci Wi-Fi):\n${qr.output}`);
+    }
+  } else if (srv.requireAuth) {
+    console.log(`   🔐 Token dostępu:     ${srv.token}`);
   }
   console.log(`   Zatrzymaj: Ctrl + C\n`);
 

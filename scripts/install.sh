@@ -92,12 +92,15 @@ if [ "$NO_SYS_DEPS" = "0" ]; then
     fi
   fi
 
-  # Opcjonalnie gh i rclone (GitHub i Google Drive)
+  # Opcjonalnie narzedzia integracji (gh, rclone) oraz myszki z telefonu (xdotool, xclip, qrencode)
   OPT_PKGS=()
   command -v gh >/dev/null 2>&1 || OPT_PKGS+=("gh")
   command -v rclone >/dev/null 2>&1 || OPT_PKGS+=("rclone")
+  command -v xdotool >/dev/null 2>&1 || OPT_PKGS+=("xdotool")
+  command -v xclip >/dev/null 2>&1 || OPT_PKGS+=("xclip")
+  command -v qrencode >/dev/null 2>&1 || OPT_PKGS+=("qrencode")
   if [ "${#OPT_PKGS[@]}" -gt 0 ] && [ "$PKG_MGR" != "unknown" ]; then
-    if ask_yes_no "Czy zainstalowac opcjonalne narzedzia integracji (${OPT_PKGS[*]} dla GitHub i Google Drive)?"; then
+    if ask_yes_no "Czy zainstalowac narzedzia integracji i myszki z telefonu (${OPT_PKGS[*]})?"; then
       case "$PKG_MGR" in
         apt) sudo apt-get install -y "${OPT_PKGS[@]}" || true ;;
         dnf) sudo dnf install -y "${OPT_PKGS[@]}" || true ;;

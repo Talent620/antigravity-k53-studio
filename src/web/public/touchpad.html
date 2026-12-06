@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="theme-color" content="#0c1018" />
+  <title>Myszka &amp; Klawiatura — ASUS K53TK</title>
+  <link rel="stylesheet" href="/touchpad.css" />
+</head>
+<body>
+  <div class="tp-shell">
+    <header class="tp-header">
+      <div class="tp-title">
+        <span id="conn-badge" class="badge badge-warn">Łączenie…</span>
+        <span id="backend-label" class="muted">K53TK</span>
+      </div>
+      <div class="tp-head-actions">
+        <button id="btn-settings" class="icon-btn" title="Ustawienia czułości">⚙</button>
+        <a id="link-dashboard" href="/" class="icon-btn" title="Mission Control">⚡ Pulpit</a>
+      </div>
+    </header>
+
+    <div id="settings-drawer" class="settings-drawer" hidden>
+      <label class="setting-row">
+        <span>Czułość kursora: <strong id="sens-val">1.5×</strong></span>
+        <input id="sens-range" type="range" min="0.5" max="3.5" step="0.1" value="1.5" />
+      </label>
+      <label class="setting-row">
+        <span>Prędkość scrolla: <strong id="scroll-val">1.0×</strong></span>
+        <input id="scroll-range" type="range" min="0.5" max="2.5" step="0.1" value="1.0" />
+      </label>
+      <label class="setting-check">
+        <input id="natural-scroll" type="checkbox" checked />
+        <span>Naturalne przewijanie (jak na ekranie telefonu)</span>
+      </label>
+    </div>
+
+    <div class="pad-wrap">
+      <div id="pad" class="touchpad" aria-label="Gładzik myszki">
+        <div class="pad-hint">
+          <div>1 palec = kursor &amp; klik</div>
+          <div>2 palce = scroll lub prawy klik</div>
+          <div id="pad-feedback" class="pad-feedback"></div>
+        </div>
+      </div>
+      <div id="scroll-strip" class="scroll-strip" aria-label="Pasek przewijania">
+        <span>⇅</span>
+      </div>
+    </div>
+
+    <div class="mouse-btns">
+      <button id="btn-left" class="mbtn">Lewy (LPM)</button>
+      <button id="btn-drag" class="mbtn mbtn-drag">🔒 Przeciągnij</button>
+      <button id="btn-right" class="mbtn">Prawy (PPM)</button>
+    </div>
+
+    <form id="type-form" class="type-bar">
+      <input id="type-input" type="text" autocomplete="off" placeholder="Wpisz lub podyktuj tekst (obsługuje ąęłóśźż)…" />
+      <button type="submit" class="kbtn kbtn-primary">Wyślij</button>
+      <button type="button" id="btn-send-enter" class="kbtn">↵</button>
+    </form>
+
+    <div class="keys-grid">
+      <button class="kbtn" data-key="Escape">Esc</button>
+      <button class="kbtn" data-key="Tab">Tab</button>
+      <button class="kbtn" data-key="BackSpace">⌫</button>
+      <button class="kbtn" data-key="Up">↑</button>
+      <button class="kbtn" data-key="Enter">Enter</button>
+
+      <button class="kbtn" data-key="ctrl+c">Ctrl+C</button>
+      <button class="kbtn" data-key="ctrl+v">Ctrl+V</button>
+      <button class="kbtn" data-key="Left">←</button>
+      <button class="kbtn" data-key="Down">↓</button>
+      <button class="kbtn" data-key="Right">→</button>
+
+      <button class="kbtn" data-key="ctrl+z">Cofnij</button>
+      <button class="kbtn" data-key="alt+Tab">Alt+Tab</button>
+      <button class="kbtn" data-key="Super_L">Menu</button>
+      <button class="kbtn" data-key="XF86AudioLowerVolume">Vol -</button>
+      <button class="kbtn" data-key="XF86AudioRaiseVolume">Vol +</button>
+
+      <button class="kbtn" data-key="XF86AudioPlay">⏯ Play</button>
+      <button class="kbtn" data-key="XF86AudioMute">🔇 Mute</button>
+      <button class="kbtn" data-key="Page_Up">PgUp</button>
+      <button class="kbtn" data-key="Page_Down">PgDn</button>
+      <button class="kbtn" data-key="F11">F11</button>
+    </div>
+  </div>
+
+  <script src="/touchpad.js"></script>
+</body>
+</html>
