@@ -1,0 +1,30 @@
+{
+  "name": "antigravity-k53-studio",
+  "version": "1.0.0",
+  "description": "Antigravity CLI CPU-compat launcher (QEMU user-mode for AMD A6-3420M), Quality Guardian hooks, Quota Saver, Task Scorer, Change History, GitHub & Google Drive Hub for ASUS K53TK Linux (4GB RAM)",
+  "type": "module",
+  "license": "MIT",
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "bin": {
+    "agy-k53": "./bin/agy-k53"
+  },
+  "scripts": {
+    "test": "node --test tests/*.test.mjs",
+    "scan:secrets": "node scripts/secret-scan.mjs",
+    "check": "node scripts/secret-scan.mjs && node --test tests/*.test.mjs",
+    "start": "node ./bin/agy-k53 ui"
+  },
+  "keywords": [
+    "antigravity",
+    "asus-k53tk",
+    "a6-3420m",
+    "qemu-user",
+    "ai-guardian",
+    "quota-saver",
+    "mcp",
+    "google-drive",
+    "github"
+  ]
+}

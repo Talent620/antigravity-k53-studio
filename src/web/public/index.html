@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Antigravity K53 Studio — Mission Control</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-icon">⚡</span>
+        <div>
+          <h1>Antigravity K53 Studio</h1>
+          <p class="subtitle">ASUS K53TK · AMD A6-3420M · 4 GB RAM · Strażnik &amp; Oszczędzanie Limitów</p>
+        </div>
+      </div>
+      <div class="topbar-actions">
+        <span id="live-pill" class="pill pill-dim">Łączenie…</span>
+        <button id="btn-seed-demo" class="btn btn-secondary" title="Dodaj przykładowe sesje i diffy">+ Dane demo</button>
+        <button id="btn-clear-demo" class="btn btn-ghost" title="Usuń dane demo">Wyczyść demo</button>
+        <button id="btn-refresh" class="btn btn-primary">Odśwież</button>
+      </div>
+    </header>
+
+    <nav class="tabs" aria-label="Sekcje panelu">
+      <button class="tab active" data-tab="overview">Pulpit</button>
+      <button class="tab" data-tab="sessions">Sesje <span id="badge-sessions" class="tab-badge">0</span></button>
+      <button class="tab" data-tab="history">Historia zmian <span id="badge-history" class="tab-badge">0</span></button>
+      <button class="tab" data-tab="guardian">Strażnik &amp; Limity</button>
+      <button class="tab" data-tab="integrations">GitHub &amp; Google Drive</button>
+    </nav>
+
+    <main class="content">
+      <!-- TAB 1: PULPIT -->
+      <section id="tab-overview" class="tab-panel active">
+        <div class="kpi-grid" id="overview-kpis"></div>
+
+        <div class="split-grid">
+          <div class="card">
+            <div class="card-head">
+              <h2>Stan sprzętu i warstwy CPU (ASUS K53TK)</h2>
+              <span id="compat-badge" class="pill">Sprawdzanie…</span>
+            </div>
+            <div id="hardware-box" class="kv-list"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <h2>Aktywne i wznawiane zadania</h2>
+              <span id="avg-grade-badge" class="pill">--</span>
+            </div>
+            <div id="quick-sessions-box" class="stack-list"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 2: SESJE -->
+      <section id="tab-sessions" class="tab-panel">
+        <div class="sessions-layout">
+          <div class="sessions-sidebar">
+            <div class="card">
+              <div class="card-head">
+                <h2>Wszystkie sesje</h2>
+                <span class="muted">Aktywne + do wznowienia</span>
+              </div>
+              <div id="sessions-list" class="stack-list"></div>
+            </div>
+          </div>
+          <div class="sessions-detail">
+            <div id="session-detail-card" class="card">
+              <p class="muted">Wybierz sesję z listy po lewej stronie, aby zobaczyć ocenę (0–100), procent wykonania, checklistę zadań, rekomendacje limitów oraz historię zmian.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 3: HISTORIA ZMIAN -->
+      <section id="tab-history" class="tab-panel">
+        <div class="sessions-layout">
+          <div class="sessions-sidebar">
+            <div class="card">
+              <div class="card-head">
+                <h2>Zmodyfikowane pliki</h2>
+                <span class="muted">Snapshoty przed/po</span>
+              </div>
+              <div id="history-list" class="stack-list"></div>
+            </div>
+          </div>
+          <div class="sessions-detail">
+            <div class="card">
+              <div class="card-head">
+                <h2 id="diff-title">Podgląd zmian (Diff) i Cofanie</h2>
+                <button id="btn-rollback-selected" class="btn btn-danger" style="display:none;">↺ Cofnij tę zmianę</button>
+              </div>
+              <pre id="diff-viewer" class="diff-view">Kliknij wybraną zmianę po lewej, aby zobaczyć dokładny diff i opcję bezpiecznego cofnięcia.</pre>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 4: STRAŻNIK I LIMITY -->
+      <section id="tab-guardian" class="tab-panel">
+        <div class="split-grid">
+          <div class="card">
+            <div class="card-head">
+              <h2>Profile sprzętu i oszczędzania limitów</h2>
+            </div>
+            <div class="preset-row">
+              <button class="btn preset-btn" data-profile="eco">Eco (ASUS K53TK 4 GB RAM)</button>
+              <button class="btn preset-btn" data-profile="balanced">Zrównoważony</button>
+              <button class="btn preset-btn" data-profile="turbo">Turbo</button>
+            </div>
+            <form id="config-form" class="form-grid">
+              <label>Tryb Strażnika
+                <select name="guardianMode">
+                  <option value="strict">strict (maksymalna kontrola)</option>
+                  <option value="balanced">balanced (zalecany)</option>
+                  <option value="relaxed">relaxed (mniej pytań)</option>
+                </select>
+              </label>
+              <label>Limit RAM Go (GOMEMLIMIT)
+                <input type="text" name="goMemLimit" placeholder="768MiB" />
+              </label>
+              <label>Maks. jednoczesnych sesji agy
+                <input type="number" name="maxConcurrentSessions" min="1" max="5" />
+              </label>
+              <label>Dzienny limit tokenów
+                <input type="number" name="dailyTokenCap" min="10000" step="10000" />
+              </label>
+              <label>Limit tokenów na sesję
+                <input type="number" name="sessionTokenCap" min="10000" step="10000" />
+              </label>
+              <label>Próg ostrzegawczy /compact (%)
+                <input type="number" name="contextWarnPct" min="20" max="90" />
+              </label>
+              <label class="checkbox-row">
+                <input type="checkbox" name="verifyOnStop" />
+                <span>Wymuszaj test/lint przed zakończeniem (Stop Quality Gate)</span>
+              </label>
+              <label class="checkbox-row">
+                <input type="checkbox" name="scanSecrets" />
+                <span>Blokuj przypadkowy zapis kluczy API/tokenów w plikach</span>
+              </label>
+              <label class="checkbox-row">
+                <input type="checkbox" name="snapshotBeforeEdit" />
+                <span>Twórz snapshot przed każdą edycją pliku (umożliwia rollback)</span>
+              </label>
+              <label class="checkbox-row">
+                <input type="checkbox" name="hardStopOnCap" />
+                <span>Twarde zatrzymanie sesji po przekroczeniu budżetu tokenów</span>
+              </label>
+              <div class="form-actions">
+                <button type="submit" class="btn btn-primary">Zapisz ustawienia</button>
+                <button type="button" id="btn-install-hooks" class="btn btn-secondary">Zainstaluj / Napraw hooki w ~/.gemini</button>
+              </div>
+            </form>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <h2>Aktywne zasady ochrony</h2>
+            </div>
+            <ul class="bullet-list">
+              <li><strong>Blokada komend niszczących:</strong> <code>rm -rf /</code>, <code>mkfs</code>, <code>dd of=/dev/...</code> blokowane twardo; <code>git reset --hard</code>, <code>git push --force</code> i <code>sudo</code> wymagają potwierdzenia.</li>
+              <li><strong>Anty-pętla:</strong> Po 3 identycznych błędach z rzędu Strażnik wstrzykuje polecenie zmiany strategii zamiast mielić tokeny w kółko.</li>
+              <li><strong>Oszczędzanie limitów:</strong> Automatyczne przypomnienie o <code>/compact</code> przy 50–55% okna kontekstu, leniwe ładowanie narzędzi MCP oraz ostrzeżenie przed 4× zużyciem w custom-agentach.</li>
+              <li><strong>Ochrona 4 GB RAM:</strong> <code>GOMEMLIMIT=768MiB</code>, <code>GOGC=50</code>, brak animacji terminala i limit współbieżności procesów <code>agy</code>.</li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 5: INTEGRACJE -->
+      <section id="tab-integrations" class="tab-panel">
+        <div class="split-grid">
+          <div class="card">
+            <div class="card-head">
+              <h2>GitHub</h2>
+              <span id="gh-badge" class="pill">--</span>
+            </div>
+            <div id="github-box" class="kv-list"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <h2>Google Drive (rclone + MCP)</h2>
+              <span id="gd-badge" class="pill">--</span>
+            </div>
+            <div id="gdrive-box" class="kv-list"></div>
+            <div class="form-actions" style="margin-top:14px;">
+              <button id="btn-gdrive-backup" class="btn btn-primary">☁ Wyślij kopię sesji i historii na Dysk Google</button>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <div id="toast" class="toast" hidden></div>
+  <script src="/app.js"></script>
+</body>
+</html>

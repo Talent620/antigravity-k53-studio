@@ -1,0 +1,10 @@
+node_modules/
+.env
+.env.*
+!.env.example
+*.log
+*.tmp*
+.k53-antigravity/
+coverage/
+.DS_Store
+Thumbs.db
